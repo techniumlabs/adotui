@@ -98,6 +98,7 @@ const streamMockData = async (stream: StreamOptions): Promise<void> => {
   const orgs = MOCK_DATA.organizations;
   const projectsOf = (org: typeof orgs[number]): Map<string, RepositoryNode[]> => {
     const byProject = new Map<string, RepositoryNode[]>();
+    for (const project of org.projects ?? []) byProject.set(project, []);
     for (const repo of org.repositories) {
       const list = byProject.get(repo.project) ?? [];
       list.push(repo);

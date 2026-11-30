@@ -123,6 +123,8 @@ export interface OrganizationNode {
   name: string;
   /** Full Azure DevOps organization URL (e.g. https://dev.azure.com/contoso). */
   organizationUrl: string;
+  /** Projects remain visible even when they have no repositories. */
+  projects?: string[];
   repositories: RepositoryNode[];
 }
 

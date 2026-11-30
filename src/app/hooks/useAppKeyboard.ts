@@ -25,6 +25,9 @@ export function useAppKeyboard(app: AppHandle, exitApp: () => void, suppressed =
       // them, and leaves a pending y/n prompt open (Ctrl+Y is not "yes").
       if (isChord(input, key)) return;
 
+      // The pipeline browser owns its navigation and modal inputs.
+      if (state.focus === "pipelineBrowser") return;
+
       // 2. Confirmation gate — awaiting y/n for a destructive action
       if (state.pendingConfirm) {
         // A literal y is required: Enter no longer confirms, so an

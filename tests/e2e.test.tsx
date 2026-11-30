@@ -92,4 +92,17 @@ describe("Adotui E2E Navigation", () => {
       expect(lastFrame()).toInclude("Organizations");
     }
   });
+
+  test("opens the standalone pipeline browser and returns to PRs", async () => {
+    const app = render(<App />);
+    try {
+      await delay(100);
+      app.stdin.write("P");
+      await delay(100);
+      expect(app.lastFrame()).toInclude("YAML pipelines");
+      app.stdin.write("P");
+      await delay(100);
+      expect(app.lastFrame()).toInclude("Organizations");
+    } finally { app.unmount(); }
+  });
 });

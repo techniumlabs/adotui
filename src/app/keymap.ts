@@ -26,6 +26,7 @@ export const KEYMAP: KeymapSection[] = [
       { keys: "1-3", description: "PR tabs: Overview · Diff · Comments" },
       { keys: "4", description: "PR tab: Pipelines", debugOnly: true },
       { keys: "h", description: "Back to the PR list" },
+      { keys: "P", description: "Open pipeline browser" },
       { keys: "v", description: "Tree filter: me → with-prs → all" },
       { keys: "/", description: "Filter current view (live)" },
       { keys: ":", description: "Command mode" },
@@ -85,6 +86,21 @@ export const KEYMAP: KeymapSection[] = [
     ],
   },
   {
+    title: "Pipeline Browser (P)",
+    bindings: [
+      { keys: "Tab", description: "Switch project / pipeline pane" },
+      { keys: "/", description: "Filter focused project / pipeline list" },
+      { keys: "↑/↓ j/k", description: "Move through lists / scroll logs" },
+      { keys: "Enter", description: "Open selected item" },
+      { keys: "PgUp/PgDn", description: "Scroll pipeline, run or timeline list" },
+      { keys: "Space / ←/→", description: "Collapse / expand pipeline folder" },
+      { keys: "Esc", description: "Back one level" },
+      { keys: "R", description: "Refresh current view" },
+      { keys: "n / c / d", description: "Run / cancel / download ZIP" },
+      { keys: "P", description: "Return to pull requests" },
+    ],
+  },
+  {
     title: "Command Mode (:)",
     bindings: [
       { keys: "filter <q>", description: "Filter: author: title: merge: tag:" },
@@ -107,6 +123,7 @@ export const footerHints = (hasSelectedPr: boolean): FooterHint[] => {
     { keys: "↑/↓", label: "move" },
     { keys: tabRange, label: "view tab" },
     { keys: "tab", label: "focus" },
+    { keys: "P", label: "pipelines" },
   ];
   const actions: FooterHint[] = hasSelectedPr
     ? [

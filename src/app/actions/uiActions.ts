@@ -34,3 +34,13 @@ export const setCommentInputActive = (active: boolean): void => {
   if (getState().commentInputActive === active) return;
   patchState({ commentInputActive: active });
 };
+
+export const openPipelineBrowser = (): void => {
+  const { focus } = getState();
+  patchState({ previousFocus: focus, focus: "pipelineBrowser", banner: "Pipeline browser" });
+};
+
+export const closePipelineBrowser = (): void => {
+  const { previousFocus } = getState();
+  patchState({ focus: previousFocus ?? "tree", banner: "Pull requests" });
+};

@@ -54,6 +54,8 @@ export const CHANGES_PAGE_SIZE = 2_000;
 export const CHANGES_MAX_PAGES = 10;
 export const PIPELINE_RUNS_TOP = 30;
 export const PIPELINE_RUNS_TIMEOUT_MS = 25_000;
+export const ZIP_SIGNATURE_FIRST_BYTE = 0x50;
+export const ZIP_SIGNATURE_SECOND_BYTE = 0x4b;
 
 /** IdentityRefWithVote.vote values. */
 export const VOTE = {
