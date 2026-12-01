@@ -21,6 +21,7 @@ describe("Adotui E2E Navigation", () => {
     const { lastFrame } = render(<App />);
     await delay(100);
     const frame = lastFrame();
+    expect(frame).toInclude("Azure DevOps Explorer");
     expect(frame).toInclude("Organizations");
     expect(frame).toInclude("contoso-platform");
     // Right pane: view tab bar and the overview/details panel.
@@ -91,5 +92,41 @@ describe("Adotui E2E Navigation", () => {
       await delay(50);
       expect(lastFrame()).toInclude("Organizations");
     }
+  });
+
+  test("opens the standalone pipeline browser and returns to PRs", async () => {
+    const app = render(<App />);
+    try {
+      await delay(100);
+      app.stdin.write("P");
+      await delay(100);
+      expect(app.lastFrame()).toInclude("YAML pipelines");
+      app.stdin.write("P");
+      await delay(100);
+      expect(app.lastFrame()).toInclude("Organizations");
+    } finally { app.unmount(); }
+  });
+
+  test("opens repositories and keeps filter input out of global shortcuts", async () => {
+    const app = render(<App />);
+    try {
+      await delay(100);
+      app.stdin.write("B");
+      await delay(100);
+      expect(app.lastFrame()).toInclude("Repository browser");
+      expect(useAppStore.getState().focus).toBe("repositoryBrowser");
+      app.stdin.write("/");
+      await delay(30);
+      app.stdin.write("BqP");
+      await delay(30);
+      expect(app.lastFrame()).toInclude("Filter: BqP");
+      expect(useAppStore.getState().focus).toBe("repositoryBrowser");
+      app.stdin.write("\x1b");
+      await delay(30);
+      app.stdin.write("B");
+      await delay(100);
+      expect(app.lastFrame()).toInclude("Organizations");
+      expect(useAppStore.getState().focus).toBe("tree");
+    } finally { app.unmount(); }
   });
 });

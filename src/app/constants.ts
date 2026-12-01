@@ -44,6 +44,13 @@ export const INITIAL_STATE: AppState = {
 };
 
 export const REFRESH_INTERVAL_MS = 60_000;
+export const PIPELINE_POLL_INTERVAL_MS = 10_000;
+export const PIPELINE_PARAMETER_DEBOUNCE_MS = 400;
+export const PIPELINE_HISTORY_LIMIT = 10_000;
+export const PROJECT_BROWSER_PANE_WIDTH = 36;
+export const PIPELINE_ID_MIN_COLUMNS = 72;
+export const PIPELINE_RUN_DATE_MIN_COLUMNS = 100;
+export const PIPELINE_DETAIL_SCROLL_COLUMNS = 10;
 
 /**
  * Streamed partials are buffered and committed at most this often. Ink rewrites

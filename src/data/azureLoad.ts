@@ -250,6 +250,7 @@ export const loadAppData = async (
     organizations.push({
       name: orgLabel(organization),
       organizationUrl: organization,
+      projects: [...new Set(projects.map((project) => project.project!).filter(Boolean))],
       repositories,
     });
   }

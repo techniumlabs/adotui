@@ -44,6 +44,8 @@ export interface AdoRequestOptions {
   query?: Record<string, string | number | undefined>;
   apiVersion?: string;
   timeoutMs?: number;
+  /** Disable replay for non-idempotent operations, including stage-retry PATCHes. */
+  replaySafe?: boolean;
 }
 
 const buildUrl = (
@@ -166,15 +168,18 @@ const requestUrl = async <T>(
   baseUrl: string,
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
-  options: AdoRequestOptions & { body?: unknown; as?: "json" | "text" } = {},
+  options: AdoRequestOptions & { body?: unknown; as?: "json" | "text" | "bytes" | "page" } = {},
 ): Promise<T> => {
   const url = buildUrl(baseUrl, path, options.query, options.apiVersion);
   // After a timeout, connection error or 5xx the server may already have
-  // acted, so only idempotent methods are replayed: retrying a POST there
-  // would post the comment twice. 429 and 401 are rejected before anything
+  // acted, so only replay-safe requests are retried: a POST or stage-retry
+  // PATCH could start the action twice. 429 and 401 are rejected before anything
   // runs, so they are safe to retry for every method.
-  const replaySafe = method !== "POST";
+  const replaySafe = options.replaySafe ?? method !== "POST";
   const asText = options.as === "text";
+  let accept = "application/json";
+  if (asText) accept = "text/plain";
+  if (options.as === "bytes") accept = "application/zip";
 
   for (let attempt = 1; attempt <= ADO_MAX_ATTEMPTS; attempt += 1) {
     const authHeader = await getAdoAuthHeader();
@@ -184,13 +189,13 @@ const requestUrl = async <T>(
 
     const headers: Record<string, string> = {
       Authorization: authHeader,
-      Accept: asText ? "text/plain" : "application/json",
+      Accept: accept,
     };
     if (options.body !== undefined) headers["Content-Type"] = "application/json";
 
     let resp: Response;
     try {
-      resp = await fetch(url, {
+      resp = await fetch(url, { 
         method,
         headers,
         body: options.body === undefined ? undefined : JSON.stringify(options.body),
@@ -219,6 +224,11 @@ const requestUrl = async <T>(
       throw new AdoHttpError(resp.status, url, await describeFailure(resp));
     }
 
+    if (options.as === "bytes") return new Uint8Array(await resp.arrayBuffer()) as T;
+    if (options.as === "page") {
+      const data = await readBody<unknown>(resp, url, false);
+      return { data, continuationToken: resp.headers.get("x-ms-continuationtoken") } as T;
+    }
     return readBody<T>(resp, url, asText);
   }
 
@@ -243,6 +253,12 @@ export const adoDelete = <T>(organization: string, path: string, options?: AdoRe
 /** GET returning the raw response body (e.g. file content from the git items API). */
 export const adoGetText = (organization: string, path: string, options?: AdoRequestOptions): Promise<string> =>
   requestUrl<string>(organization, "GET", path, { ...options, as: "text" });
+
+export const adoGetBytes = (organization: string, path: string, options?: AdoRequestOptions): Promise<Uint8Array> =>
+  requestUrl<Uint8Array>(organization, "GET", path, { ...options, as: "bytes" });
+
+export const adoGetPage = <T>(organization: string, path: string, options?: AdoRequestOptions): Promise<{ data: T; continuationToken: string | null }> =>
+  requestUrl(organization, "GET", path, { ...options, as: "page" });
 
 /** For endpoints on a different host (e.g. the vssps identity service). */
 export const adoGetFrom = <T>(baseUrl: string, path: string, options?: AdoRequestOptions): Promise<T> =>

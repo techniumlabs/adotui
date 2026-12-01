@@ -78,12 +78,18 @@ export const mergeLoadPartials = (data: AppData, partials: LoadPartial[]): AppDa
       changed = true;
     }
 
+    const org = organizations[index]!;
+    if (partial.project && !(org.projects ?? []).includes(partial.project)) {
+      organizations[index] = { ...org, projects: [...(org.projects ?? []), partial.project] };
+      changed = true;
+    }
+
     // A failed project reports no repositories; that must never delete the
     // repositories an earlier load already found.
     if (partial.repositories.length === 0) continue;
 
-    const org = organizations[index]!;
-    const repositories = [...org.repositories];
+    const updatedOrg = organizations[index]!;
+    const repositories = [...updatedOrg.repositories];
     const positionByKey = new Map(repositories.map((repo, i) => [repoKey(repo), i]));
     for (const repo of partial.repositories) {
       const key = repoKey(repo);
@@ -95,7 +101,7 @@ export const mergeLoadPartials = (data: AppData, partials: LoadPartial[]): AppDa
         repositories[existing] = keepDetails(repositories[existing]!, repo);
       }
     }
-    organizations[index] = { ...org, repositories };
+    organizations[index] = { ...updatedOrg, repositories };
     changed = true;
   }
 

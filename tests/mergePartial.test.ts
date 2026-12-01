@@ -59,6 +59,13 @@ describe("mergeLoadPartials", () => {
     expect(next.organizations[0]!.repositories).toHaveLength(1);
   });
 
+  test("retains a project with no repositories, including on a failed repo lookup", () => {
+    const data = mergeLoadPartials(empty, [partial({ project: "empty", warnings: ["repo lookup failed"] })]);
+    expect(data.organizations[0]?.projects).toEqual(["empty"]);
+    expect(data.organizations[0]?.repositories).toEqual([]);
+    expect(mergeLoadPartials(data, [partial({ project: "empty" })])).toBe(data);
+  });
+
   test("returns a NEW object when changed (summary memos key on identity)", () => {
     const seeded = mergeLoadPartials(empty, [partial({ project: null })]);
     const next = mergeLoadPartials(seeded, [partial({ repositories: [repo("core", "a")] })]);

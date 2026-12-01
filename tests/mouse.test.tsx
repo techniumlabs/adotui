@@ -63,6 +63,80 @@ describe("clicking in the app", () => {
 
   const state = () => useAppStore.getState();
 
+  test("repository/ref rows are clickable and confirmation locks mouse navigation", async () => {
+    const app = await start();
+    try {
+      app.stdin.write("B");
+      await until(() => (app.lastFrame() ?? "").includes("tools"), "repository list");
+      const tools = cellOf(app.lastFrame()!, "tools", 36);
+      app.stdin.write(click(tools.col, tools.row));
+      await until(() => (app.lastFrame() ?? "").includes("▸ tools"), "repository selection");
+      app.stdin.write("\r");
+      await until(() => (app.lastFrame() ?? "").includes("tools — General"), "repository general tab");
+      const settings = cellOf(app.lastFrame()!, "4 Settings", 36);
+      app.stdin.write(click(settings.col, settings.row));
+      await until(() => (app.lastFrame() ?? "").includes("tools — Settings"), "repository settings tab");
+      const branches = cellOf(app.lastFrame()!, "2 Branch", 36);
+      app.stdin.write(click(branches.col, branches.row));
+      await until(() => (app.lastFrame() ?? "").includes("develop"), "branch list");
+      const develop = cellOf(app.lastFrame()!, "develop", 36);
+      app.stdin.write(click(develop.col, develop.row));
+      await until(() => (app.lastFrame() ?? "").includes("refs/heads/develop"), "branch selection");
+      app.stdin.write("d");
+      await until(() => (app.lastFrame() ?? "").includes("y/n: Delete develop"), "deletion confirmation");
+      const project = cellOf(app.lastFrame()!, "platform-c", 0);
+      app.stdin.write(click(project.col, project.row));
+      const main = cellOf(app.lastFrame()!, "main", 36);
+      app.stdin.write(click(main.col, main.row));
+      const tags = cellOf(app.lastFrame()!, "3 Tags", 36);
+      app.stdin.write(click(tags.col, tags.row));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(app.lastFrame()).toInclude("tools — BRANCHES");
+      expect(app.lastFrame()).toInclude("y/n: Delete develop");
+      app.stdin.write("n");
+      await until(() => !(app.lastFrame() ?? "").includes("y/n:"), "cancel confirmation");
+      app.stdin.write("t");
+      await until(() => (app.lastFrame() ?? "").includes("v1.0"), "tags");
+    } finally { app.unmount(); }
+  });
+
+  test("pipeline folder clicks collapse and expand the hierarchy", async () => {
+    const app = await start();
+    try {
+      app.stdin.write("P");
+      await until(() => (app.lastFrame() ?? "").includes("Integration tests"), "pipeline tree");
+      let folder = cellOf(app.lastFrame()!, "delivery/");
+      app.stdin.write(click(folder.col, folder.row));
+      await until(() => !(app.lastFrame() ?? "").includes("Integration tests"), "folder collapse");
+      folder = cellOf(app.lastFrame()!, "delivery/");
+      app.stdin.write(click(folder.col, folder.row));
+      await until(() => (app.lastFrame() ?? "").includes("Integration tests"), "folder expansion");
+    } finally { app.unmount(); }
+  });
+
+  test("a run row remains clickable in the pipeline table", async () => {
+    const app = await start();
+    try {
+      app.stdin.write("P");
+      await until(() => (app.lastFrame() ?? "").includes("Build and test"), "pipeline list");
+      app.stdin.write("\t");
+      await new Promise((r) => setTimeout(r, 50));
+      app.stdin.write("\r");
+      await until(() => (app.lastFrame() ?? "").includes("#100"), "run list");
+      const run = cellOf(app.lastFrame()!, "#100");
+      app.stdin.write(click(run.col, run.row));
+      await until(() => (app.lastFrame() ?? "").includes("▸ #100"), "run selection");
+      app.stdin.write("\r");
+      await until(() => (app.lastFrame() ?? "").includes("20261129.1 #100"), "selected run timeline");
+      await until(() => (app.lastFrame() ?? "").includes("Run tests"), "timeline rows");
+      const task = cellOf(app.lastFrame()!, "Run tests");
+      app.stdin.write(click(task.col, task.row));
+      await until(() => (app.lastFrame() ?? "").split("\n").some((line) => line.includes("▸") && line.includes("Run tests")), "timeline selection");
+      app.stdin.write("\r");
+      await until(() => (app.lastFrame() ?? "").includes("Run tests — Log 1"), "selected task log");
+    } finally { app.unmount(); }
+  });
+
   test("a PR row, a tab, a file and a tree row are clickable, and the wheel moves the selection", async () => {
     const { stdin, lastFrame } = await start();
 

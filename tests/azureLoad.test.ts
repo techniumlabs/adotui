@@ -1,5 +1,5 @@
 import { expect, test, describe } from "bun:test";
-import { groupPrsByRepository, mapWithConcurrency } from "../src/data/azure";
+import { groupPrsByRepository, loadAppData, mapWithConcurrency } from "../src/data/azure";
 import type { AzurePullRequest } from "../src/data/azureTypes";
 
 const delay = (ms: number) => new Promise((res) => setTimeout(res, ms));
@@ -38,6 +38,33 @@ describe("groupPrsByRepository", () => {
   const pr = (id: number, repoName?: string): AzurePullRequest => ({
     pullRequestId: id,
     ...(repoName ? { repository: { name: repoName } } : {}),
+  });
+
+  test("keeps projects without repos or with failed repo discovery in the loaded inventory", async () => {
+    const originalFetch = globalThis.fetch;
+    const savedPat = process.env.AZURE_DEVOPS_EXT_PAT;
+    process.env.AZURE_DEVOPS_EXT_PAT = "test-pat";
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const path = new URL(String(input)).pathname;
+      if (path.includes("/broken/") && path.endsWith("/repositories")) {
+        return Response.json({ message: "no repo access" }, { status: 403 });
+      }
+      return Response.json({ value: [] });
+    }) as typeof fetch;
+    try {
+      const organization = "https://dev.azure.com/acme";
+      const result = await loadAppData({ projects: [
+        { organization, project: "empty" },
+        { organization, project: "broken" },
+      ] });
+      expect(result.data.organizations[0]?.projects).toEqual(["empty", "broken"]);
+      expect(result.data.organizations[0]?.repositories).toEqual([]);
+      expect(result.warnings.join(" ")).toContain("no repo access");
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (savedPat === undefined) delete process.env.AZURE_DEVOPS_EXT_PAT;
+      else process.env.AZURE_DEVOPS_EXT_PAT = savedPat;
+    }
   });
 
   test("groups PRs by lower-cased repository name", () => {

@@ -22,6 +22,7 @@ import { TabContent } from "./components/TabContent";
 import { BannerLine, FooterHints } from "./components/AppChrome";
 import { useStartupScreens } from "./hooks/useStartupScreens";
 import { useMouseInput } from "./mouse/useMouse";
+import { StandaloneBrowser, isBrowserFocus } from "./components/StandaloneBrowser";
 
 /** `mouse`: click to select and wheel to scroll (needs the alternate screen; see main.tsx). */
 export const App: React.FC<{ mouse?: boolean }> = ({ mouse = false }) => {
@@ -79,14 +80,14 @@ export const App: React.FC<{ mouse?: boolean }> = ({ mouse = false }) => {
 
   return (
     <Box flexDirection="column" height={frameHeight} width="100%">
-      <ToastContainer toasts={state.toasts || []} />
+      <ToastContainer toasts={state.toasts} />
       {/* Header */}
       <Box paddingX={1} justifyContent="space-between" flexShrink={0}>
         <Text color={palette.accent} bold>
           {glyph.dot} ADOTUI
         </Text>
         <Text color={palette.muted}>
-          Azure DevOps PR Monitor {glyph.bullet} {process.platform}
+          Azure DevOps Explorer {glyph.bullet} {process.platform}
         </Text>
       </Box>
 
@@ -110,6 +111,8 @@ export const App: React.FC<{ mouse?: boolean }> = ({ mouse = false }) => {
             them: the completion editor was never visible. */}
         {state.focus === "help" ? (
           <HelpView />
+        ) : isBrowserFocus(state.focus) ? (
+          <StandaloneBrowser app={app} height={paneHeight} onQuit={exit} />
         ) : state.focus === "completion" ? (
           <CompletionEditor state={state} />
         ) : state.focus === "createPr" && state.createPr ? (
@@ -171,7 +174,7 @@ export const App: React.FC<{ mouse?: boolean }> = ({ mouse = false }) => {
       {state.loadState === "loading" ? (
         <StatusLoader message={state.banner} progress={state.loadProgress} />
       ) : (
-        <FooterHints hasPr={!!selectedPr} />
+        <FooterHints hasPr={!!selectedPr} pipeline={state.focus === "pipelineBrowser"} repository={state.focus === "repositoryBrowser"} />
       )}
 
     </Box>

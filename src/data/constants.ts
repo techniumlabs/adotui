@@ -54,6 +54,11 @@ export const CHANGES_PAGE_SIZE = 2_000;
 export const CHANGES_MAX_PAGES = 10;
 export const PIPELINE_RUNS_TOP = 30;
 export const PIPELINE_RUNS_TIMEOUT_MS = 25_000;
+export const ZIP_SIGNATURE_FIRST_BYTE = 0x50;
+export const ZIP_SIGNATURE_SECOND_BYTE = 0x4b;
+export const GIT_REFS_PAGE_SIZE = 1_000;
+export const GIT_ZERO_OBJECT_ID = "0000000000000000000000000000000000000000";
+export const GIT_REF_PREFIX = { branch: "refs/heads/", tag: "refs/tags/" } as const;
 
 /** IdentityRefWithVote.vote values. */
 export const VOTE = {

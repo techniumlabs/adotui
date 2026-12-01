@@ -5,7 +5,7 @@ import { armConfirm, runConfirmedAction } from "./confirmActions";
 import { openCompletionEditor, submitCompletion } from "./completionActions";
 import { openCreatePr, closeCreatePr, submitCreatePr, clickCreatePr } from "./createPrActions";
 import { executeCommand } from "./commandActions";
-import { setDiffScrollOffset, setDiffSelectedRow, setCommentInputActive, openPrTab } from "./uiActions";
+import { setDiffScrollOffset, setDiffSelectedRow, setCommentInputActive, openPrTab, openPipelineBrowser, closePipelineBrowser, openRepositoryBrowser, closeRepositoryBrowser } from "./uiActions";
 import { openFilterPrompt, editFilterText, applyFilter, cancelFilter } from "./filterActions";
 import { updateFileDiff, setFileLoading, updatePr } from "./prDataActions";
 
@@ -24,6 +24,10 @@ export const appActions = {
   selectPr,
   selectFile,
   openPrTab,
+  openPipelineBrowser,
+  closePipelineBrowser,
+  openRepositoryBrowser,
+  closeRepositoryBrowser,
   armConfirm,
   runConfirmedAction,
   openCompletionEditor,

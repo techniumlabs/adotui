@@ -123,6 +123,8 @@ export interface OrganizationNode {
   name: string;
   /** Full Azure DevOps organization URL (e.g. https://dev.azure.com/contoso). */
   organizationUrl: string;
+  /** Projects remain visible even when they have no repositories. */
+  projects?: string[];
   repositories: RepositoryNode[];
 }
 
@@ -158,4 +160,8 @@ export type NewPullRequest = {
 
 /** A repository's branches (short names, sorted) and its default branch, if it has one. */
 export type RepoBranches = { branches: string[]; defaultBranch: string | null };
+
+export type GitRefKind = "branch" | "tag";
+export type GitReference = { name: string; objectId: string; peeledObjectId?: string; isLocked?: boolean };
+export type RepositoryInfo = { id: string; name: string; defaultBranch?: string; isDisabled?: boolean };
 

@@ -29,6 +29,8 @@ const COMMANDS: Partial<Record<string, GlobalCommand>> = {
   b: ({ actions }) => actions.armConfirm("abandon"),
   c: ({ actions }) => actions.openCompletionEditor(DEFAULT_COMPLETION_OPTIONS),
   N: ({ actions }) => actions.openCreatePr(),
+  P: ({ actions }) => actions.openPipelineBrowser(),
+  B: ({ actions }) => actions.openRepositoryBrowser(),
 };
 
 const PR_PANES: readonly FocusArea[] = ["detail", "files", "comments", "runs"];

@@ -1,6 +1,6 @@
 # adotui
 
-Terminal UI for monitoring pull requests across multiple Azure DevOps organizations and repositories, talking to the Azure DevOps REST API directly (the Azure CLI is only an optional way to sign in) — the way `ghui` is a terminal UI for GitHub.
+Terminal UI for monitoring pull requests and YAML pipelines across multiple Azure DevOps organizations and projects, talking to the Azure DevOps REST API directly (the Azure CLI is only an optional way to sign in) — the way `ghui` is a terminal UI for GitHub.
 
 ## Status
 
@@ -10,6 +10,7 @@ Terminal UI for monitoring pull requests across multiple Azure DevOps organizati
 - **Live Azure DevOps backend over REST** (multi-org, multi-repo; sign in with `az login` or a PAT)
 - Real PR actions: approve, reject, abandon, complete
 - Detailed pull request view with side-by-side metrics and diff/comment tabs
+- YAML pipeline browser with run history, stages, jobs, logs, queue, cancellation and ZIP export
 - Auto-discovery of repositories per project
 - Initial load + manual/auto refresh against Azure DevOps
 - Mock fallback for offline/demo use
@@ -61,7 +62,7 @@ bun run start
 
 1. Credentials for your Azure DevOps organizations — either:
    - the [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) signed in with `az login` (adotui only asks it for a token; the `azure-devops` extension is **not** needed), or
-   - a personal access token, via `export AZURE_DEVOPS_EXT_PAT=<your-pat>` or `pat` in the config. Approving, rejecting, abandoning and completing PRs need the **Code (Read & write)** scope.
+   - a personal access token, via `export AZURE_DEVOPS_EXT_PAT=<your-pat>` or `pat` in the config. Approving, rejecting, abandoning and completing PRs need the **Code (Read & write)** scope. Browsing pipelines and logs needs **Build (Read)**; queueing or cancelling runs needs **Build (Read & execute)** and the corresponding project permissions.
 
    A PAT, when set, is used **instead of** `az login`. If you see "Azure DevOps rejected your personal access token", fix or remove it (also from the config's `pat`) and `az login` is used again — no restart needed.
 2. [Git](https://git-scm.com/downloads) on your `PATH` (adotui uses `git diff` to compute file diffs; this is what makes diffs work on Windows).
@@ -151,6 +152,7 @@ for the full reference. The canonical table lives in `src/app/keymap.ts`.
 - `tab` / `shift+tab`: cycle pane focus forward / backward
 - `↑` / `↓`: navigate items in the focused pane
 - `1`-`3`: PR tabs — Overview, Diff, Comments (`4` Pipelines in debug builds)
+- `P`: open the standalone YAML pipeline browser; `P` returns to PRs
 - `h` / `←`: back to the PR list from a PR tab
 - `enter`: tree → focus the PR list · list → open the PR overview
 - `v`: cycle the tree filter (me → with-prs → all)
@@ -165,7 +167,105 @@ for the full reference. The canonical table lives in `src/app/keymap.ts`.
 - `?`: help view · `q`: quit
 
 All mutating actions (approve, reject, abandon, complete/merge, comment
-delete) require an explicit `y` confirmation — Enter does not confirm.
+delete, pipeline run and cancellation) require an explicit `y` confirmation — Enter does not confirm.
+
+### YAML pipelines
+
+Press `P` to switch to pipelines, choose an organization/project with `↑`/`↓`
+or `k`/`j` (`h`/`l` jump organizations), then use `Tab` or `→` to focus the pipeline
+list. Pipelines appear at the root or inside their folders; `Enter`, `Space`
+or `←`/`→` collapses or expands a selected folder. Press `/` in the project
+pane to filter organizations/projects, in the pipeline list to search
+pipeline names and folder paths, in run history to filter runs, or in a
+timeline to filter stages, jobs, steps and issues. Timeline matches include
+their ancestors, even inside collapsed nodes; clear the filter to collapse
+or expand the tree again. Filtering is live: `Enter` applies, `Esc`
+restores the previous filter, and an empty filter shows all. Matching pipelines
+are shown with their ancestor folders, even if those folders were collapsed.
+In logs and timeline details, `/` finds text without hiding surrounding lines;
+use `n`/`N` to move between matches and `h`/`l` to scroll horizontally.
+`↑`/`↓`, `k`/`j`, or `PgUp`/`PgDn` moves through pipeline, run, and timeline
+lists; `k`/`j` also scrolls logs. `Enter` on a pipeline opens
+its run history, then a run's timeline; select a
+step and press `Enter` to view its log. `Space` expands or collapses a timeline
+row, `Esc` goes back, and `R` reloads the current view. Active runs and logs
+refresh automatically. The timeline shows a colored status for each stage,
+job, and step, with timestamps and issues for the selected item. Rerun stages
+show each attempt separately, newest first, with their own jobs, steps and
+logs. Older attempts are marked `previous` and can be expanded or collapsed
+independently; use `/` to search attempt numbers or previous attempts. Logs show
+the selected step, line numbers and the current position. Press `i` on a
+timeline item to inspect its complete details and issues; scroll vertically
+with `j`/`k` and horizontally with `h`/`l` or the arrow keys. In details or
+logs, `g`/`G` jumps to
+the beginning/end. Run status uses colored symbols; IDs and UTC creation
+times appear when the terminal is wide enough. The history shows everything
+returned by Azure's runs API, which has a 10,000-run limit; a warning appears
+at that limit.
+
+Use `n` on a pipeline to queue a run. Leave the branch empty for the pipeline
+default, type a branch or choose a suggested Azure Repos branch with `↑`/`↓`.
+The form reads the pipeline YAML from that branch and shows its declared
+parameters and defaults. Changing branches reloads the declared parameters and
+resets their edits. Use `Space` to cycle boolean or allowed values. For
+`stringList` parameters, navigate the displayed options with `j`/`k` or the
+arrow keys and press `Space` or `Enter` to toggle each selection; `?` means the
+pipeline default is unknown until an option is selected. Edit other complex values as JSON. Unchanged
+parameters use the pipeline's defaults. `Tab` moves
+between fields; additional parameters and non-secret variables can also be
+added manually. Parameter discovery needs access to the YAML repository (for
+Azure Repos, a PAT needs **Code (Read)**); the form shows an error if it cannot
+read or interpret the YAML.
+Use pipeline-defined secrets instead of entering secrets into the terminal.
+Use `c` on an active run to request cancellation. In a run timeline, select a
+completed **stage**, press `r`, then `y` to rerun **all jobs in that stage**
+within the same run, using its original inputs. `n` or `Esc` cancels the
+confirmation; `R` still reloads. Running/pending stages, jobs and individual
+steps cannot be rerun this way. Select the latest attempt when rerunning a
+stage; older attempts are read-only. The stage must have a YAML identifier.
+Azure DevOps enforces retry eligibility and permissions (**Build: Read &
+execute** for a PAT); errors are shown in the timeline. After an ambiguous
+failure, check the run before retrying, since Azure may already have accepted
+the request. The timeline reloads after a rerun request and polls for updates.
+From a run timeline, `d`
+downloads the entire log archive to a chosen file path; an existing file
+requires overwrite confirmation. An ambiguous queue failure may still have
+created a run, so check the run history before retrying.
+
+### Repositories, branches and tags
+
+Press `B` to open the repository browser. It lists all Azure Repos repositories
+in configured projects, including repositories with no pull requests. Choose a
+project, then use `Tab` or `Enter` to focus the repository list. `Enter` opens a
+repository with four tabs: `1` General (the default), `2` Branch, `3` Tags, and
+`4` Settings. Click a tab or press its number to switch; `b` and `t` also open
+Branch and Tags. General shows repository details and ref counts; Settings
+shows the default branch, repository status and locked-ref counts (read-only).
+`/` filters the focused project, repository, branch or tag list,
+`j`/`k` or the arrow keys move selection, and `R` reloads.
+
+Press `n` in a branch/tag list to create that kind of ref. Enter a name and a
+source branch/tag (use `refs/heads/...` or `refs/tags/...` if names overlap),
+or a full commit SHA. The selected ref is the initial source; use `↑`/`↓` in
+the source field to choose another. `Tab` moves fields, `Enter` prepares the
+creation, and `y` confirms. Tags created here are lightweight; existing
+annotated tags are displayed and can be used as sources.
+
+Press `d` to delete the selected ref, then `y` to confirm or `n`/`Esc` to cancel.
+Default branches and locked refs cannot be deleted here. Deletion uses the
+selected ref's exact object ID: a concurrently changed ref is not deleted.
+Creating a ref never overwrites an existing one. Azure DevOps permissions
+and policies still apply (a PAT needs **Code: Read & write**, and branch
+deletion requires **Force push (rewrite history, delete branches and tags)**
+permission). If Azure returns `forcePushRequired`, ask a repository administrator
+to allow that permission for the identity used by your PAT or Azure CLI login:
+**Repos > Branches > ... > Branch security** for the selected branch, or
+**Project settings > Repositories > repository > Security** at repository scope.
+An effective Deny (including an inherited group Deny) must be resolved by the
+administrator; PAT scopes alone do not grant repository permissions. Reloading
+or adding a force flag cannot bypass this check. Errors remain visible;
+after a connection failure, reload before retrying.
+`Esc` returns to repositories; `B` returns to pull requests.
 
 ### Mouse
 
@@ -192,6 +292,7 @@ to check.
 - `src/data/azureIdentity.ts` — the signed-in identity (`connectionData`), used by votes and the "me" filter.
 - `src/data/adoFetch.ts` — REST client (cached auth, 429/401 retries, readable errors).
 - `src/data/azure.ts` — barrel over `azureLoad` (tree orchestration) / `azureDiscovery` (projects, repos, PR listing) / `azurePrDetails` (lazy per-PR details) / `azureRest` / `azureDiff` / `azureActions`.
+- `src/data/azurePipelines.ts` — project YAML pipelines, run history, timelines, logs, queue and cancellation.
 - `src/data/constants.ts` — data-layer tunables (timeouts, retries, page sizes, HTTP statuses); `src/data/refs.ts` — `PrScope` / `RepoRef` addressing.
 - `src/data/azureNormalize.ts` — maps Azure DevOps JSON to the domain model.
 - `src/app/dataController.ts` — orchestrates loading, refresh, and mock fallback.
@@ -213,6 +314,10 @@ mapping:
 - `GET .../pullRequests/{id}/threads` (+ POST/PATCH/DELETE) — comments
 - `GET .../pullRequests/{id}/workitems` + `_apis/wit/workitems` — work items
 - `GET {project}/_apis/build/builds` — pipeline runs
+- `GET {project}/_apis/pipelines` and `.../pipelines/{id}/runs` — YAML pipelines and their run history
+- `POST .../pipelines/{id}/runs` — queue a pipeline
+- `GET .../build/builds/{id}/timeline` and `.../logs[/{logId}]` — timeline and logs
+- `PATCH .../build/builds/{id}` — request run cancellation
 - `GET .../items` — file contents for diffs
 
 PR actions are REST calls too:
