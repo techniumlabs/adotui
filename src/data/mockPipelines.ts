@@ -1,4 +1,4 @@
-import type { PipelineDefinition, PipelineHistoryRun, PipelineTarget, RunTarget, TimelineRecord } from "./azurePipelines";
+import type { PipelineDefinition, PipelineHistoryRun, PipelineTarget, RunTarget, StageTarget, TimelineRecord } from "./azurePipelines";
 import type { PipelineParameter } from "./pipelineParameters";
 
 const NESTED_PIPELINE_ID = 3;
@@ -15,6 +15,8 @@ const runs = new Map<number, PipelineHistoryRun[]>([
   [2, [{ id: 200, name: "20261128.1", state: "completed", result: "failed" }]],
   [NESTED_PIPELINE_ID, [{ id: 300, name: "integration-run", state: "completed", result: "succeeded" }]],
 ]);
+const stageAttempts = new Map<number, number>();
+const previousRecords = new Map<number, TimelineRecord[]>();
 
 export const listPipelines = (): PipelineDefinition[] => definitions;
 export const parameters = (_target: PipelineTarget, _branch: string): PipelineParameter[] => [
@@ -28,9 +30,10 @@ export const run = (target: RunTarget): PipelineHistoryRun => {
   return value;
 };
 export const timeline = (target: RunTarget): TimelineRecord[] => [
-  { id: "stage", name: "Build", type: "Stage", state: run(target).state },
+  { id: "stage", identifier: "Build", attempt: stageAttempts.get(target.runId) ?? 1, name: "Build", type: "Stage", state: run(target).state },
   { id: "job", parentId: "stage", name: "Build job", type: "Job", state: run(target).state },
-  { id: "task", parentId: "job", name: "Run tests", type: "Task", state: run(target).state, log: { id: 1 } },
+  { id: "task", parentId: "job", name: "Run tests", type: "Task", state: run(target).state, log: { id: stageAttempts.get(target.runId) ?? 1 } },
+  ...(previousRecords.get(target.runId) ?? []),
 ];
 export const log = (id: number): string => `Mock log ${id}\nRunning tests...\nDone.\n`;
 export const zip = (): Uint8Array => Uint8Array.fromBase64("UEsFBgAAAAAAAAAAAAAAAAAAAAAAAA==");
@@ -43,4 +46,20 @@ export const cancel = (target: RunTarget): void => {
   const value = run(target);
   value.state = "completed";
   value.result = "canceled";
+};
+export const rerunStage = (target: StageTarget): void => {
+  if (target.stageRefName !== "Build") throw new Error("Mock stage not found.");
+  const value = run(target);
+  if (value.state !== "completed") throw new Error("Mock stage is not completed.");
+  const attempt = stageAttempts.get(target.runId) ?? 1;
+  const snapshot = timeline(target).filter((record) => !record.isPreviousAttempt).map((record) => ({
+    ...record, id: `attempt:${attempt}:${record.id}`,
+    parentId: record.parentId ? `attempt:${attempt}:${record.parentId}` : undefined,
+    isPreviousAttempt: true, attempt: record.attempt ?? attempt, result: value.result,
+  }));
+  previousRecords.set(target.runId, [...snapshot, ...(previousRecords.get(target.runId) ?? [])]);
+  stageAttempts.set(target.runId, (stageAttempts.get(target.runId) ?? 1) + 1);
+  value.state = "inProgress";
+  delete value.result;
+  delete value.finishedDate;
 };

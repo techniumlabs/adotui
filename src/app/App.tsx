@@ -22,7 +22,7 @@ import { TabContent } from "./components/TabContent";
 import { BannerLine, FooterHints } from "./components/AppChrome";
 import { useStartupScreens } from "./hooks/useStartupScreens";
 import { useMouseInput } from "./mouse/useMouse";
-import { PipelineBrowser } from "./components/pipeline/PipelineBrowser";
+import { StandaloneBrowser, isBrowserFocus } from "./components/StandaloneBrowser";
 
 /** `mouse`: click to select and wheel to scroll (needs the alternate screen; see main.tsx). */
 export const App: React.FC<{ mouse?: boolean }> = ({ mouse = false }) => {
@@ -87,7 +87,7 @@ export const App: React.FC<{ mouse?: boolean }> = ({ mouse = false }) => {
           {glyph.dot} ADOTUI
         </Text>
         <Text color={palette.muted}>
-          Azure DevOps PR Monitor {glyph.bullet} {process.platform}
+          Azure DevOps Explorer {glyph.bullet} {process.platform}
         </Text>
       </Box>
 
@@ -111,15 +111,8 @@ export const App: React.FC<{ mouse?: boolean }> = ({ mouse = false }) => {
             them: the completion editor was never visible. */}
         {state.focus === "help" ? (
           <HelpView />
-        ) : state.focus === "pipelineBrowser" ? (
-          <PipelineBrowser
-            data={state.data}
-            selectedOrgIndex={state.selectedOrgIndex}
-            selectedProject={selectedRepo?.project}
-            height={paneHeight}
-            onBack={actions.closePipelineBrowser}
-            onQuit={exit}
-          />
+        ) : isBrowserFocus(state.focus) ? (
+          <StandaloneBrowser app={app} height={paneHeight} onQuit={exit} />
         ) : state.focus === "completion" ? (
           <CompletionEditor state={state} />
         ) : state.focus === "createPr" && state.createPr ? (
@@ -181,7 +174,7 @@ export const App: React.FC<{ mouse?: boolean }> = ({ mouse = false }) => {
       {state.loadState === "loading" ? (
         <StatusLoader message={state.banner} progress={state.loadProgress} />
       ) : (
-        <FooterHints hasPr={!!selectedPr} pipeline={state.focus === "pipelineBrowser"} />
+        <FooterHints hasPr={!!selectedPr} pipeline={state.focus === "pipelineBrowser"} repository={state.focus === "repositoryBrowser"} />
       )}
 
     </Box>

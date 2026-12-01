@@ -190,7 +190,10 @@ its run history, then a run's timeline; select a
 step and press `Enter` to view its log. `Space` expands or collapses a timeline
 row, `Esc` goes back, and `R` reloads the current view. Active runs and logs
 refresh automatically. The timeline shows a colored status for each stage,
-job, and step, with timestamps and issues for the selected item. Logs show
+job, and step, with timestamps and issues for the selected item. Rerun stages
+show each attempt separately, newest first, with their own jobs, steps and
+logs. Older attempts are marked `previous` and can be expanded or collapsed
+independently; use `/` to search attempt numbers or previous attempts. Logs show
 the selected step, line numbers and the current position. Press `i` on a
 timeline item to inspect its complete details and issues; scroll vertically
 with `j`/`k` and horizontally with `h`/`l` or the arrow keys. In details or
@@ -214,10 +217,55 @@ added manually. Parameter discovery needs access to the YAML repository (for
 Azure Repos, a PAT needs **Code (Read)**); the form shows an error if it cannot
 read or interpret the YAML.
 Use pipeline-defined secrets instead of entering secrets into the terminal.
-Use `c` on an active run to request cancellation. From a run timeline, `d`
+Use `c` on an active run to request cancellation. In a run timeline, select a
+completed **stage**, press `r`, then `y` to rerun **all jobs in that stage**
+within the same run, using its original inputs. `n` or `Esc` cancels the
+confirmation; `R` still reloads. Running/pending stages, jobs and individual
+steps cannot be rerun this way. Select the latest attempt when rerunning a
+stage; older attempts are read-only. The stage must have a YAML identifier.
+Azure DevOps enforces retry eligibility and permissions (**Build: Read &
+execute** for a PAT); errors are shown in the timeline. After an ambiguous
+failure, check the run before retrying, since Azure may already have accepted
+the request. The timeline reloads after a rerun request and polls for updates.
+From a run timeline, `d`
 downloads the entire log archive to a chosen file path; an existing file
 requires overwrite confirmation. An ambiguous queue failure may still have
 created a run, so check the run history before retrying.
+
+### Repositories, branches and tags
+
+Press `B` to open the repository browser. It lists all Azure Repos repositories
+in configured projects, including repositories with no pull requests. Choose a
+project, then use `Tab` or `Enter` to focus the repository list. `Enter` opens a
+repository with four tabs: `1` General (the default), `2` Branch, `3` Tags, and
+`4` Settings. Click a tab or press its number to switch; `b` and `t` also open
+Branch and Tags. General shows repository details and ref counts; Settings
+shows the default branch, repository status and locked-ref counts (read-only).
+`/` filters the focused project, repository, branch or tag list,
+`j`/`k` or the arrow keys move selection, and `R` reloads.
+
+Press `n` in a branch/tag list to create that kind of ref. Enter a name and a
+source branch/tag (use `refs/heads/...` or `refs/tags/...` if names overlap),
+or a full commit SHA. The selected ref is the initial source; use `↑`/`↓` in
+the source field to choose another. `Tab` moves fields, `Enter` prepares the
+creation, and `y` confirms. Tags created here are lightweight; existing
+annotated tags are displayed and can be used as sources.
+
+Press `d` to delete the selected ref, then `y` to confirm or `n`/`Esc` to cancel.
+Default branches and locked refs cannot be deleted here. Deletion uses the
+selected ref's exact object ID: a concurrently changed ref is not deleted.
+Creating a ref never overwrites an existing one. Azure DevOps permissions
+and policies still apply (a PAT needs **Code: Read & write**, and branch
+deletion requires **Force push (rewrite history, delete branches and tags)**
+permission). If Azure returns `forcePushRequired`, ask a repository administrator
+to allow that permission for the identity used by your PAT or Azure CLI login:
+**Repos > Branches > ... > Branch security** for the selected branch, or
+**Project settings > Repositories > repository > Security** at repository scope.
+An effective Deny (including an inherited group Deny) must be resolved by the
+administrator; PAT scopes alone do not grant repository permissions. Reloading
+or adding a force flag cannot bypass this check. Errors remain visible;
+after a connection failure, reload before retrying.
+`Esc` returns to repositories; `B` returns to pull requests.
 
 ### Mouse
 

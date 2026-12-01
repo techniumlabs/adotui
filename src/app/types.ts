@@ -3,7 +3,7 @@ import type { AppData, CompletionOptions, MergeStrategy } from "../domain/types"
 // Defined in domain/ (the data layer needs them); re-exported so app code is unchanged.
 export type { CompletionOptions, MergeStrategy };
 
-export type FocusArea = "tree" | "list" | "detail" | "command" | "completion" | "filter" | "files" | "comments" | "runs" | "help" | "createPr" | "pipelineBrowser";
+export type FocusArea = "tree" | "list" | "detail" | "command" | "completion" | "filter" | "files" | "comments" | "runs" | "help" | "createPr" | "pipelineBrowser" | "repositoryBrowser";
 
 export type TreeFilter = string;
 

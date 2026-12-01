@@ -3,10 +3,13 @@ import { adoGet, adoGetBytes, adoGetPage, adoGetText, adoPatch, adoPost, seg, ty
 import { listBranches } from "./azureDiscovery";
 import { PROJECT_FETCH_CONCURRENCY, ZIP_SIGNATURE_FIRST_BYTE, ZIP_SIGNATURE_SECOND_BYTE } from "./constants";
 import { mapWithConcurrency } from "./azureLoad";
+import { loadTimelineRecords, type TimelineRecord } from "./pipelineTimeline";
+export type { TimelineRecord } from "./pipelineTimeline";
 
 export type ProjectTarget = { organizationUrl: string; project: string };
 export type PipelineTarget = ProjectTarget & { pipelineId: number };
 export type RunTarget = PipelineTarget & { runId: number };
+export type StageTarget = RunTarget & { stageRefName: string };
 
 export type PipelineDefinition = { id: number; name: string; folder: string };
 export type PipelineHistoryRun = {
@@ -17,20 +20,6 @@ export type PipelineHistoryRun = {
   createdDate?: string;
   finishedDate?: string;
   url?: string;
-};
-export type TimelineRecord = {
-  id: string;
-  parentId?: string | null;
-  name: string;
-  type: string;
-  order?: number;
-  state?: string;
-  result?: string;
-  startTime?: string;
-  finishTime?: string;
-  log?: { id: number } | null;
-  details?: { id?: string } | null;
-  issues?: { type?: string; message?: string }[];
 };
 export type PipelineRunOptions = {
   branch?: string;
@@ -82,23 +71,7 @@ export const listPipelineHistory = async (target: PipelineTarget): Promise<Pipel
 
 export const getRunTimeline = async (target: RunTarget): Promise<TimelineRecord[]> => {
   if (process.env.ADOTUI_MOCK) return (await import("./mockPipelines")).timeline(target);
-  const records: TimelineRecord[] = [];
-  const queue: { id?: string; parentId?: string }[] = [{}];
-  const seen = new Set<string>();
-  while (queue.length) {
-    const item = queue.shift()!;
-    if (item.id && seen.has(item.id)) continue;
-    if (item.id) seen.add(item.id);
-    const suffix = item.id ? `/${seg(item.id)}` : "";
-    const result = await adoGet<{ id?: string; records?: TimelineRecord[] }>(target.organizationUrl, `${buildPath(target)}/timeline${suffix}`);
-    if (!Array.isArray(result.records)) throw new Error("Run timeline response is missing its records.");
-    if (result.id) seen.add(result.id);
-    for (const record of result.records) {
-      records.push(item.parentId && !record.parentId ? { ...record, parentId: item.parentId } : record);
-      if (record.details?.id && !seen.has(record.details.id)) queue.push({ id: record.details.id, parentId: record.id });
-    }
-  }
-  return records;
+  return loadTimelineRecords((id) => adoGet(target.organizationUrl, `${buildPath(target)}/timeline${id ? `/${seg(id)}` : ""}`));
 };
 
 export const getPipelineRun = async (target: RunTarget): Promise<PipelineHistoryRun> => {
@@ -140,4 +113,13 @@ export const queuePipeline = async (target: PipelineTarget, options: PipelineRun
 export const cancelPipelineRun = async (target: RunTarget): Promise<unknown> => {
   if (process.env.ADOTUI_MOCK) return (await import("./mockPipelines")).cancel(target);
   return adoPatch(target.organizationUrl, buildPath(target), { status: "cancelling" });
+};
+
+export const rerunPipelineStage = async (target: StageTarget): Promise<unknown> => {
+  if (!target.stageRefName.trim()) throw new Error("The stage has no YAML identifier.");
+  if (process.env.ADOTUI_MOCK) return (await import("./mockPipelines")).rerunStage(target);
+  return adoPatch(target.organizationUrl, `${buildPath(target)}/stages/${seg(target.stageRefName)}`, {
+    state: "retry",
+    forceRetryAllJobs: true,
+  }, { replaySafe: false });
 };

@@ -7,6 +7,7 @@ import { palette } from "../../theme";
 import { ClickableBox } from "../ui/ClickableBox";
 import { safeLogLines } from "./PipelineLog";
 import { usePipelineTextSearch } from "./usePipelineTextSearch";
+import { timelineRecordName } from "./timelineDisplay";
 
 export const PipelineTimelineDetails: React.FC<{
   record: TimelineRecord;
@@ -20,6 +21,7 @@ export const PipelineTimelineDetails: React.FC<{
   const [left, setLeft] = useState(0);
   const lines = useMemo(() => [
     `Type: ${record.type}`,
+    ...(record.attempt !== undefined ? [`Attempt: ${record.attempt}${record.isPreviousAttempt ? " (previous)" : " (latest)"}`] : []),
     `State: ${record.state ?? "—"}`,
     `Result: ${record.result ?? "—"}`,
     `Started: ${record.startTime ?? "—"}`,
@@ -52,7 +54,7 @@ export const PipelineTimelineDetails: React.FC<{
   return (
     <ClickableBox onClick={onFocus} flexGrow={1} marginLeft={1} borderStyle="round"
       borderColor={active ? palette.accent : palette.border} flexDirection="column" overflow="hidden">
-      <Text color={palette.accent} bold wrap="truncate-end">{record.name} — details</Text>
+      <Text color={palette.accent} bold wrap="truncate-end">{timelineRecordName(record)} — details</Text>
       {showSearch && <Text color={search.editing ? palette.accent : palette.muted} wrap="truncate-end">
         Search: {search.query}{search.editing ? "▌" : ""}{search.query.trim() ? ` · ${search.matches.length ? `${search.matchIndex + 1}/${search.matches.length}` : "no matches"}` : ""}
       </Text>}

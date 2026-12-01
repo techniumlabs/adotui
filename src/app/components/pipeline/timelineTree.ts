@@ -14,7 +14,15 @@ export const timelineRows = (records: TimelineRecord[], collapsed: ReadonlySet<s
     children.push(record);
     byParent.set(parent, children);
   }
-  for (const children of byParent.values()) children.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  for (const children of byParent.values()) {
+    const groups = new Map<string, number>();
+    for (const record of children) {
+      const key = record.identifier ?? record.id;
+      if (!groups.has(key)) groups.set(key, groups.size);
+    }
+    children.sort((a, b) => (a.order ?? 0) - (b.order ?? 0) ||
+      groups.get(a.identifier ?? a.id)! - groups.get(b.identifier ?? b.id)! || (b.attempt ?? 1) - (a.attempt ?? 1));
+  }
   const seen = new Set<string>();
   const result: TimelineRow[] = [];
   const visit = (record: TimelineRecord, depth: number): void => {
@@ -37,7 +45,7 @@ export const timelineRows = (records: TimelineRecord[], collapsed: ReadonlySet<s
 };
 
 export const matchesTimelineRecord = (record: TimelineRecord, filter: string): boolean =>
-  matchesPipelineFilter(`${record.name} ${record.type} ${record.state ?? ""} ${record.result ?? ""} ${runBadge(record).label} ${(record.issues ?? []).map((issue) => `${issue.type ?? ""} ${issue.message ?? ""}`).join(" ")}`, filter);
+  matchesPipelineFilter(`${record.name} ${record.type} ${record.state ?? ""} ${record.result ?? ""} ${runBadge(record).label} ${record.attempt !== undefined ? `attempt ${record.attempt}` : ""} ${record.isPreviousAttempt ? "previous" : "latest"} ${(record.issues ?? []).map((issue) => `${issue.type ?? ""} ${issue.message ?? ""}`).join(" ")}`, filter);
 
 export const filteredTimelineRows = (records: TimelineRecord[], collapsed: ReadonlySet<string>, filter: string): TimelineRow[] => {
   if (!filter.trim()) return timelineRows(records, collapsed);
@@ -53,4 +61,12 @@ export const filteredTimelineRows = (records: TimelineRecord[], collapsed: Reado
     ancestors[row.depth] = index;
   });
   return rows.filter((_, index) => included.has(index));
+};
+
+export const timelineSelection = (rows: TimelineRow[], selectedId: string | null, filter: string, editing: boolean) => {
+  const selectedIndex = rows.findIndex((row) => row.record.id === selectedId &&
+    (!editing || matchesTimelineRecord(row.record, filter)));
+  const firstMatch = filter.trim() ? rows.findIndex((row) => matchesTimelineRecord(row.record, filter)) : 0;
+  const index = selectedIndex >= 0 ? selectedIndex : Math.max(0, firstMatch);
+  return { index, selected: rows[index] };
 };

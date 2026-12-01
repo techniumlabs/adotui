@@ -20,6 +20,7 @@ import { filteredTimelineRows, timelineRows } from "../src/app/components/pipeli
 import { pipelineTreeRows } from "../src/app/components/pipeline/pipelineTree";
 import { runBadge, runCreated } from "../src/app/components/pipeline/pipelineRunDisplay";
 import { glyph, palette } from "../src/app/theme";
+import { PIPELINE_POLL_INTERVAL_MS } from "../src/app/constants";
 import type { AppData } from "../src/domain/types";
 import { until } from "./helpers/wait";
 
@@ -293,6 +294,241 @@ describe("pipeline browser", () => {
       expect(app.lastFrame()).toContain("Issues: 1");
       app.stdin.write(ESC);
       await waitFrame(app.lastFrame, "STAGE / JOB / STEP");
+    } finally {
+      app.unmount();
+      globalThis.fetch = savedFetch;
+      if (savedPat === undefined) delete process.env.AZURE_DEVOPS_EXT_PAT;
+      else process.env.AZURE_DEVOPS_EXT_PAT = savedPat;
+    }
+  });
+
+  test("browses each stage attempt with independent expansion, details and logs", async () => {
+    const savedPat = process.env.AZURE_DEVOPS_EXT_PAT;
+    const savedFetch = globalThis.fetch;
+    delete process.env.ADOTUI_MOCK;
+    process.env.AZURE_DEVOPS_EXT_PAT = "test-pat";
+    const logIds: string[] = [];
+    let patches = 0;
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const path = new URL(String(input)).pathname;
+      if (init?.method === "PATCH") { patches++; return Response.json({}); }
+      if (path.includes("/logs/")) {
+        const id = path.split("/").at(-1)!;
+        logIds.push(id);
+        return new Response(id === "11" ? "Previous attempt output" : "Latest attempt output");
+      }
+      if (path.endsWith("/timeline/old")) {
+        return Response.json({ id: "old", records: [
+          { id: "stage", identifier: "Build", name: "Build", type: "Stage", attempt: 1, state: "completed", result: "failed" },
+          { id: "job", parentId: "stage", name: "Build job", type: "Job", state: "completed", result: "failed" },
+          { id: "task", parentId: "job", name: "Run tests", type: "Task", state: "completed", result: "failed", log: { id: 11 } },
+        ] });
+      }
+      if (path.endsWith("/timeline")) {
+        return Response.json({ id: "main", records: [
+          { id: "stage", identifier: "Build", name: "Build", type: "Stage", attempt: 2, state: "completed", result: "succeeded",
+            previousAttempts: [{ attempt: 1, recordId: "stage", timelineId: "old" }] },
+          { id: "job", parentId: "stage", name: "Build job", type: "Job", state: "completed", result: "succeeded" },
+          { id: "task", parentId: "job", name: "Run tests", type: "Task", state: "completed", result: "succeeded", log: { id: 22 } },
+        ] });
+      }
+      return Response.json({ id: 100, name: "run", state: "completed", result: "succeeded" });
+    }) as typeof fetch;
+    const app = render(<Box width={120}><PipelineTimeline
+      target={{ organizationUrl: "https://dev.azure.com/acme", project: "p", pipelineId: 7, runId: 100 }}
+      run={{ id: 100, name: "run", state: "completed" }} active height={22}
+      onBack={() => {}} onDownload={() => {}} onFocus={() => {}} onLockChange={() => {}} /></Box>);
+    const send = async (value: string) => { app.stdin.write(value); await Bun.sleep(40); };
+    try {
+      await waitFrame(app.lastFrame, "Build [attempt 1, previous]");
+      expect(app.lastFrame()).toContain("Build [attempt 2]");
+      expect(app.lastFrame()).toContain("✓ succeeded");
+      expect(app.lastFrame()).toContain("✗ failed");
+      expect((app.lastFrame()!.match(/Build job/g) ?? []).length).toBe(2);
+      await send(" ");
+      expect((app.lastFrame()!.match(/Build job/g) ?? []).length).toBe(1);
+      expect(app.lastFrame()).toContain("Build [attempt 1, previous]");
+      await send(" ");
+      for (let i = 0; i < 3; i++) await send("j");
+      await send("r");
+      await waitFrame(app.lastFrame, "Select the latest stage attempt");
+      expect(patches).toBe(0);
+      await send("i");
+      await waitFrame(app.lastFrame, "Attempt: 1 (previous)");
+      expect(app.lastFrame()).toContain("Result: failed");
+      await send(ESC);
+      await send(" ");
+      expect((app.lastFrame()!.match(/Build job/g) ?? []).length).toBe(1);
+      await send(" ");
+      await send("j");
+      await send("j");
+      await send("R");
+      await send(ENTER);
+      await waitFrame(app.lastFrame, "Previous attempt output");
+      expect(app.lastFrame()).toContain("Run tests [attempt 1, previous]");
+      await send(ESC);
+      for (let i = 0; i < 3; i++) await send("k");
+      await send(ENTER);
+      await waitFrame(app.lastFrame, "Latest attempt output");
+      expect(logIds).toEqual(["11", "22"]);
+      await send(ESC);
+      await send("/");
+      await send("previous");
+      await waitFrame(app.lastFrame, "Filter: previous");
+      expect(app.lastFrame()).toContain("Build [attempt 1, previous]");
+      expect(app.lastFrame()).not.toContain("Build [attempt 2]");
+    } finally {
+      app.unmount();
+      globalThis.fetch = savedFetch;
+      if (savedPat === undefined) delete process.env.AZURE_DEVOPS_EXT_PAT;
+      else process.env.AZURE_DEVOPS_EXT_PAT = savedPat;
+    }
+  });
+
+  test("confirms a stage rerun once, locks navigation, and polls past a stale completed attempt", async () => {
+    const savedPat = process.env.AZURE_DEVOPS_EXT_PAT;
+    const savedFetch = globalThis.fetch;
+    const savedInterval = globalThis.setInterval;
+    delete process.env.ADOTUI_MOCK;
+    process.env.AZURE_DEVOPS_EXT_PAT = "test-pat";
+    globalThis.setInterval = ((...args: Parameters<typeof setInterval>) => {
+      if (args[1] === PIPELINE_POLL_INTERVAL_MS) args[1] = 20;
+      return savedInterval(...args);
+    }) as typeof setInterval;
+    let resolveRetry: ((value: Response) => void) | undefined;
+    let patches = 0;
+    let reloads = 0;
+    let accepted = false;
+    let publishAttempt = false;
+    let locked = false;
+    let returned = false;
+    let patchUrl = "";
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const path = new URL(String(input)).pathname;
+      if (init?.method === "PATCH") {
+        patches++;
+        patchUrl = path;
+        return new Promise<Response>((resolve) => { resolveRetry = resolve; });
+      }
+      if (path.endsWith("/timeline")) {
+        if (accepted) reloads++;
+        return Response.json({ records: [
+          { id: "stage-guid", identifier: "CompileStage", attempt: publishAttempt ? 2 : 1,
+            name: "Build and test", type: "Stage", state: publishAttempt ? "inProgress" : "completed", result: "succeeded" },
+          { id: "job-guid", parentId: "stage-guid", name: "Build job", type: "Job", state: "completed" },
+        ] });
+      }
+      return Response.json({ id: 100, name: "run", state: publishAttempt ? "inProgress" : "completed" });
+    }) as typeof fetch;
+    const app = render(<PipelineTimeline target={{ organizationUrl: "https://dev.azure.com/acme", project: "p", pipelineId: 7, runId: 100 }}
+      run={{ id: 100, name: "run", state: "completed" }} active height={22}
+      onBack={() => { returned = true; }} onDownload={() => {}} onFocus={() => {}} onLockChange={(value) => { locked = value; }} />);
+    const send = async (value: string) => { app.stdin.write(value); await Bun.sleep(40); };
+    try {
+      await waitFrame(app.lastFrame, "Build and test");
+      await send("r");
+      await waitFrame(app.lastFrame, 'Rerun all jobs in "Build and test"');
+      expect(app.lastFrame()).toContain("all jobs");
+      expect(locked).toBe(true);
+      expect(patches).toBe(0);
+      await send("j");
+      await send("\r");
+      expect(app.lastFrame()).toContain('Rerun all jobs in "Build and test"');
+      await send("n");
+      expect(locked).toBe(false);
+      expect(patches).toBe(0);
+      await send("r");
+      await send(ESC);
+      expect(returned).toBe(false);
+      expect(locked).toBe(false);
+      await send("r");
+      await send("\x1by");
+      expect(patches).toBe(0);
+      await send("y");
+      await until(() => resolveRetry !== undefined, "stage retry request");
+      await send("y");
+      await send(ESC);
+      expect(patches).toBe(1);
+      expect(locked).toBe(true);
+      expect(returned).toBe(false);
+      accepted = true;
+      resolveRetry!(new Response(null, { status: 200 }));
+      await waitFrame(app.lastFrame, 'Rerun requested for stage "Build and test".');
+      await until(() => reloads >= 2, "poll after a stale completed attempt");
+      expect(locked).toBe(false);
+      await send("r");
+      await waitFrame(app.lastFrame, "A rerun was already requested");
+      expect(patches).toBe(1);
+      publishAttempt = true;
+      await waitFrame(app.lastFrame, "running");
+      expect(patchUrl).toBe("/acme/p/_apis/build/builds/100/stages/CompileStage");
+      expect(app.lastFrame()).toContain("Build job");
+      expect(app.lastFrame()).toContain("running");
+    } finally {
+      app.unmount();
+      globalThis.fetch = savedFetch;
+      globalThis.setInterval = savedInterval;
+      if (savedPat === undefined) delete process.env.AZURE_DEVOPS_EXT_PAT;
+      else process.env.AZURE_DEVOPS_EXT_PAT = savedPat;
+    }
+  });
+
+  test("rejects ineligible timeline rows and displays Azure stage retry failures", async () => {
+    const savedPat = process.env.AZURE_DEVOPS_EXT_PAT;
+    const savedFetch = globalThis.fetch;
+    delete process.env.ADOTUI_MOCK;
+    process.env.AZURE_DEVOPS_EXT_PAT = "test-pat";
+    let patches = 0;
+    let locked = false;
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === "PATCH") {
+        patches++;
+        return Response.json({ message: "Stage retry permission denied" }, { status: 403 });
+      }
+      if (new URL(String(input)).pathname.endsWith("/timeline")) {
+        return Response.json({ records: [
+          { id: "active", identifier: "Active", name: "Active stage", type: "Stage", state: "inProgress" },
+          { id: "job", name: "Build job", type: "Job", state: "completed" },
+          { id: "task", name: "Test step", type: "Task", state: "completed" },
+          { id: "missing", name: "Missing identifier", type: "Stage", state: "completed" },
+          { id: "retry", identifier: "Deploy", name: "Deploy stage", type: "Stage", state: "completed" },
+        ] });
+      }
+      return Response.json({ id: 100, name: "run", state: "completed" });
+    }) as typeof fetch;
+    const app = render(<PipelineTimeline target={{ organizationUrl: "https://dev.azure.com/acme", project: "p", pipelineId: 7, runId: 100 }}
+      run={{ id: 100, name: "run", state: "completed" }} active height={22}
+      onBack={() => {}} onDownload={() => {}} onFocus={() => {}} onLockChange={(value) => { locked = value; }} />);
+    const send = async (value: string) => { app.stdin.write(value); await Bun.sleep(40); };
+    try {
+      await waitFrame(app.lastFrame, "Active stage");
+      await send("r");
+      await waitFrame(app.lastFrame, "Only completed stages");
+      await send("j");
+      await send("r");
+      await waitFrame(app.lastFrame, "Select a stage");
+      await send("j");
+      await send("r");
+      await waitFrame(app.lastFrame, "Select a stage");
+      await send("j");
+      await send("r");
+      await waitFrame(app.lastFrame, "no YAML identifier");
+      expect(patches).toBe(0);
+      expect(locked).toBe(false);
+      await send("j");
+      await send("r");
+      await send("y");
+      await waitFrame(app.lastFrame, "Stage retry permission denied");
+      expect(app.lastFrame()).toContain("Check the run before retrying");
+      expect(app.lastFrame()).toContain("Deploy stage");
+      expect(app.lastFrame()).not.toContain("Rerun requested");
+      expect(patches).toBe(1);
+      expect(locked).toBe(false);
+      await send("/");
+      await send("r");
+      await waitFrame(app.lastFrame, "Filter: r");
+      expect(patches).toBe(1);
+      await send(ESC);
     } finally {
       app.unmount();
       globalThis.fetch = savedFetch;

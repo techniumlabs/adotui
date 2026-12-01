@@ -44,6 +44,8 @@ export interface AdoRequestOptions {
   query?: Record<string, string | number | undefined>;
   apiVersion?: string;
   timeoutMs?: number;
+  /** Disable replay for non-idempotent operations, including stage-retry PATCHes. */
+  replaySafe?: boolean;
 }
 
 const buildUrl = (
@@ -170,10 +172,10 @@ const requestUrl = async <T>(
 ): Promise<T> => {
   const url = buildUrl(baseUrl, path, options.query, options.apiVersion);
   // After a timeout, connection error or 5xx the server may already have
-  // acted, so only idempotent methods are replayed: retrying a POST there
-  // would post the comment twice. 429 and 401 are rejected before anything
+  // acted, so only replay-safe requests are retried: a POST or stage-retry
+  // PATCH could start the action twice. 429 and 401 are rejected before anything
   // runs, so they are safe to retry for every method.
-  const replaySafe = method !== "POST";
+  const replaySafe = options.replaySafe ?? method !== "POST";
   const asText = options.as === "text";
   let accept = "application/json";
   if (asText) accept = "text/plain";

@@ -20,7 +20,7 @@ export const BannerLine: React.FC<{ state: AppState }> = ({ state }) => (
 );
 
 /** The key hints along the bottom (swapped for the loader while loading). */
-export const FooterHints: React.FC<{ hasPr: boolean; pipeline?: boolean }> = ({ hasPr, pipeline = false }) => (
+export const FooterHints: React.FC<{ hasPr: boolean; pipeline?: boolean; repository?: boolean }> = ({ hasPr, pipeline = false, repository = false }) => (
   <Box
     flexShrink={0}
     borderStyle="single"
@@ -32,13 +32,13 @@ export const FooterHints: React.FC<{ hasPr: boolean; pipeline?: boolean }> = ({ 
     paddingX={2}
   >
     <Text color={palette.muted} wrap="truncate-end">
-      {(pipeline ? [
+      {(pipeline || repository ? [
         { keys: "/", label: "filter" },
         { keys: "Tab", label: "pane" },
         { keys: "↑/↓", label: "move" },
         { keys: "Enter", label: "open" },
         { keys: "Esc", label: "back" },
-        { keys: "P", label: "pull requests" },
+        { keys: repository ? "B" : "P", label: "pull requests" },
       ] : footerHints(hasPr)).map((hint, index) => (
         <Text key={hint.keys}>
           {index > 0 ? "   " : ""}
